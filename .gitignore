@@ -18,8 +18,6 @@ node_modules
 # The committed fixtures are the only .wasm files that belong in the repo.
 # Editor and OS noise
 # Never commit local scratch or environment files
-.env
-.env.*
 !.env.example
 # This file is intentionally tracked. Do not add `.gitignore` to itself:
 # a self-ignoring .gitignore hides later edits from review.
