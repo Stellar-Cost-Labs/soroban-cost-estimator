@@ -1,5 +1,7 @@
 import os
 
+import utils.transport
+import utils.session
 for file in ["src/report/cost_report.rs", "src/report/formatter.rs", "src/main.rs"]:
     if not os.path.exists(file): continue
     with open(file, "r") as f:
