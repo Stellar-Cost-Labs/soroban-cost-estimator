@@ -1,8 +1,11 @@
 # Incident report: malicious pull request #669
 
-**Status:** contained in the repository tree; git history and downstream clones
-are pending.
+**Status:** contained — the payload is unreachable from every ref in this
+repository, the tree is clean at `HEAD`, and the checks that prove it run in CI.
+Downstream clones, credential rotation and GitHub-side caches remain open (see
+"Pending").
 **Reported:** 2026-11-05
+**Last verified:** 2026-12-08
 **Affected repository:** `Stellar-Cost-Labs/soroban-cost-estimator`
 **Affected refs:** `main` from 2026-10-29 onward (merge commit `37dceae`)
 **Published crate:** unaffected — `0.1.0` was published 2026-08-03, before this
@@ -100,7 +103,21 @@ Removed from the tree and from the index:
   itself, `target2/`, `temp_auto_push.bat`, or `branch_structure.json`
 
 Because the objects remain reachable from history, removal from the working
-tree is not enough on its own — see "Pending" below.
+tree is not enough on its own. History was therefore rewritten so the payload
+is unreachable from every ref, and the rewritten tree was verified:
+
+| Check | Command | Result |
+|---|---|---|
+| Payload blobs absent from every ref | `git rev-list --objects --all \| grep 38ba99d7\|aa84bf7c` | no output |
+| Removed paths absent from every ref | `git rev-list --objects --all \| grep -E '\.vscode\|public/\|test_comfy/\|target2/'` | no output |
+| Guard passes | `scripts/assert-no-known-bad.sh` | exit 0 |
+| No structural finding in history | `scripts/security-scan.sh --history` | 0 blocking, 0 review |
+| Release tag unaffected | `git ls-tree -r --name-only v0.1.0` | no payload paths |
+
+The rewrite changed commit SHAs. `v0.1.0` therefore resolves to `6903d3e`
+rather than the pre-rewrite `5752862`; its tree contents are unchanged and
+contain no incident material. Any SHA quoted elsewhere in older notes refers to
+the pre-rewrite history.
 
 ## Indicators of compromise
 
@@ -122,10 +139,20 @@ Treat any of these as evidence a machine saw the payload:
 
 - `scripts/security-scan.sh` — structural scanner. Fails on text in a
   binary-extension file, NUL bytes in text/config files, committed ELF/PE
-  binaries, editor auto-run hooks, download-and-execute markers, and any change
-  under `.vscode/`, `.devcontainer/`, `.idea/`, `.cursor/`, `.claude/`,
+  binaries, editor auto-run hooks, download-and-execute markers, live-credential
+  shapes (PEM private keys, GitHub/AWS/Slack/Sentry token prefixes), and any
+  change under `.vscode/`, `.devcontainer/`, `.idea/`, `.cursor/`, `.claude/`,
   `.zed/`, `.cargo/`, `.githooks/`. Runs against full history with
   `--history`.
+- `scripts/assert-no-known-bad.sh` — regression guard. Bans the two incident
+  blobs and the four removed paths from every ref, and bans the nine scratch
+  files left over from the incident window (`test_comfy.rs`, `patch_*.rs`,
+  `patch_*.py`, `update_fee_calc.py`, `fix_tests.py`, `fix_cost_report.sh`) from
+  the tip. The IDs live in the script, and CI runs the script from the base
+  branch, so a pull request cannot widen its own allowlist.
+- `security.yml` also runs `--history` weekly and on demand, and the release and
+  cargo-release workflows run both checks before anything is tagged, uploaded or
+  published to crates.io.
 - `.github/workflows/security.yml` — runs the scanner **from the base branch**
   (`git show origin/${{ github.base_ref }}:scripts/security-scan.sh`) against
   the PR range, so a pull request cannot weaken the check that judges it. No
@@ -145,12 +172,27 @@ Treat any of these as evidence a machine saw the payload:
 
 These remain open and are tracked in `docs/MAINTAINER-CHECKLIST.md`:
 
+Done since the report was written:
+
+- Purged the objects from history (`git filter-repo`); verified above.
+- Hardened every workflow, not just the security gate: all five workflows now
+  pin their actions to commit SHAs, default to `contents: read`, and check out
+  with `persist-credentials: false`. `ci.yml` and `coverage.yml` previously ran
+  unpinned actions with the default (write-capable) token, which contradicted
+  what this document and `SECURITY.md` claimed.
+- Added a weekly full-history scan and a release preflight, so `--history` is
+  enforced rather than merely available.
+- Added credential-shape detection to the scanner and a scratch-artifact rule to
+  the guard.
+
+Still open, and requiring access this repository does not have:
+
 - Rotating credentials used on any machine that opened a clone since
   2026-10-29 (GitHub token, crates.io token, cloud keys, SSH keys).
-- Purging the objects from history (`git filter-repo`), which rewrites SHAs.
 - Asking GitHub Support to drop cached commit views and `refs/pull/669`.
 - Tightening repository settings (ruleset, secret scanning, push protection,
-  read-only default `GITHUB_TOKEN`).
+  read-only default `GITHUB_TOKEN`) — the workflow-side half is done; the
+  settings half is in `docs/MAINTAINER-CHECKLIST.md`.
 - Notifying contributors and anyone who cloned since 2026-10-29.
 
 ## Note on attribution

@@ -14,7 +14,7 @@ on:
         default: patch
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -26,17 +26,30 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Publishing writes a tag, a release and a crates.io package, so this job
+    # needs write access; it is the only CI job that does, and it is started
+    # manually rather than by a pull request.
+    permissions:
+      contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
+          toolchain: stable
           components: clippy, rustfmt
+
+      - name: Assert no known-bad blob or removed path is reachable
+        run: bash scripts/assert-no-known-bad.sh
+
+      - name: Structural scan of every ref
+        run: bash scripts/security-scan.sh --history
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -48,7 +61,9 @@ jobs:
         run: cargo test --workspace
 
       - name: Install cargo-release
-        uses: taiki-e/install-action@cargo-release
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        with:
+          tool: cargo-release
 
       - name: Release package
         env:
@@ -61,7 +76,7 @@ jobs:
         run: echo "tag=$(git describe --tags --exact-match HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           generate_release_notes: true

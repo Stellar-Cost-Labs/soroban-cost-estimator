@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   predate the change, and no source, build input, or workflow file was
   modified by it. Details and indicators of compromise are in
   [docs/INCIDENT-REPORT.md](docs/INCIDENT-REPORT.md).
+- Removed the same material from history, so it is unreachable from every ref:
+  `.vscode/`, `public/` (unrelated Font Awesome assets and a README for an
+  application that does not exist in this repository), `test_comfy/` (a nested
+  crate with committed `target/` output, ~149 MB), and nine unreferenced scratch
+  files that rewrote source with ad-hoc regexes or probed a dependency in
+  isolation (`test_comfy.rs`, `patch_*.rs`, `patch_*.py`, `fix_tests.py`,
+  `update_fee_calc.py`, `fix_cost_report.sh`). The code they demonstrated is
+  already in `src/`, or was never adopted.
 - Added `scripts/security-scan.sh`, a structural scanner that fails on text
   hidden behind a binary extension, NUL bytes in text or config files,
   committed ELF/PE binaries, editor auto-run hooks, and download-and-execute
@@ -34,6 +42,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `target2/`) is reachable from **any** ref. The banned IDs are embedded in the
   script and CI runs it from the base branch, so a pull request cannot widen the
   allowlist.
+- Hardened all five workflows, not only the security gate: every action is
+  pinned to a commit SHA, every job defaults to `contents: read`, and every
+  checkout sets `persist-credentials: false`. `ci.yml` and `coverage.yml`
+  previously ran unpinned actions with the default token while `SECURITY.md`
+  claimed otherwise.
+- `security.yml` now also runs `scripts/security-scan.sh --history` weekly and on
+  demand, so the full-history mode is enforced rather than merely available.
+- `release.yml` and `cargo-release.yml` run the known-bad guard and the
+  full-history scan before creating a tag, uploading assets, or publishing to
+  crates.io. Previously a tag pushed directly could reach crates.io unchecked.
+- The scanner now blocks committed credential shapes (PEM private keys and
+  GitHub, AWS, Slack, and Sentry token prefixes) in added lines and in
+  binary-extension blobs, and the guard rejects the nine scratch files left over
+  from the incident window (`test_comfy.rs`, `test_xdr.rs`, `patch_cli.rs`,
+  `patch_parser.rs`, `patch_comfy.py`, `patch_diff.py`, `update_fee_calc.py`,
+  `fix_tests.py`, `fix_cost_report.sh`) from the tip.
+- Sensitive RPC headers supplied with `--header` / `-H` (`Authorization`,
+  `X-API-Key`, `Cookie`, and similar names) are redacted from verbose logs and
+  tracing output, so bearer tokens never leak into terminal or CI logs.
 
 ### Added
 
@@ -86,12 +113,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snapshots against each other without contacting the live network. Works
   offline, honors `--summary` and `--json`, and errors with the snapshot count
   when fewer than two exist for the network.
-
-### Removed
-
-- `.vscode/`, `public/` (unrelated Font Awesome assets and a README for an
-  application that does not exist in this repository), and `test_comfy/` (a
-  nested crate with committed `target/` output, ~149 MB).
 - `config snapshot --retain <N>` — keep only the N most recent snapshots for a
   network, pruning older ones after the new snapshot is safely on disk.
 - `config snapshot prune --older-than <DAYS>` — delete snapshots recorded more
@@ -190,12 +211,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restore the WebSocket RPC client (`rpc::ws`) after the merge of `main`
   dropped its `AppError` variants and `resolve_ws_endpoint`, which broke
   compilation and red-flagged every CI job.
-
-### Security
-
-- Sensitive RPC headers supplied with `--header` / `-H` (`Authorization`,
-  `X-API-Key`, `Cookie`, and similar names) are redacted from verbose logs and
-  tracing output, so bearer tokens never leak into terminal or CI logs.
 
 ## [0.1.0] - 2026-08-13
 

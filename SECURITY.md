@@ -58,6 +58,17 @@ maintainer. They exist because of a real incident — see
 - **Machine-readable enforcement.** `scripts/security-scan.sh --diff <range>`
   and `--history` exit non-zero on any blocking finding. Run them locally
   before opening a PR that touches anything unusual.
-- **Dependencies are pinned in CI.** Workflow actions are referenced by commit
-  SHA, `GITHUB_TOKEN` is read-only by default, and `cargo deny` plus
-  `cargo audit` run on every pull request.
+- **Dependencies are pinned in CI.** Every workflow action is referenced by
+  commit SHA, every job defaults to `contents: read`, checkouts use
+  `persist-credentials: false`, and `cargo deny` plus `cargo audit` run on every
+  pull request. Dependabot proposes the update when a pin should move.
+- **Full history is scanned, not just the diff.** `--history` runs weekly and on
+  demand, and both the guard and the scanner run before a release is tagged or
+  a crate is published, so material that arrived outside a reviewed pull
+  request cannot ship.
+- **No committed credentials.** The scanner blocks PEM private keys and
+  GitHub/AWS/Slack/Sentry token shapes in added lines; any hit means the
+  credential is already compromised and must be rotated, not just deleted.
+- **No unexplained scratch files.** Ad-hoc scripts that rewrite source, or
+  one-off probes of a dependency, are rejected by the guard. During the
+  incident these were what pushed the real change out of view.

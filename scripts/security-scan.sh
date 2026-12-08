@@ -53,6 +53,11 @@ PATTERN_RE='eval\(|new Function\(|atob\(|child_process|require\(.child_process|b
 # Editor auto-execution markers.
 AUTORUN_RE='"runOn"[[:space:]]*:[[:space:]]*"folderOpen"|allowAutomaticTasks'
 
+# Live-credential shapes. Keys are matched by their well-known prefixes and by
+# PEM headers rather than by entropy, so a finding is always actionable. This
+# repository's own docs never contain a real key (the placeholders use `$VAR`).
+SECRET_RE='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}|AKIA[0-9A-Z]{16}|cio[A-Za-z0-9]{32,}|xox[abposr]-[A-Za-z0-9-]{10,}'
+
 MODE=""
 RANGE=""
 ALLOW_REVIEW=0
@@ -200,6 +205,10 @@ inspect_blob() {
             record BLOCK "$label" "configures a task to run automatically on folder open"
             return
         fi
+        if grep -qE "$SECRET_RE" "$file" 2>/dev/null; then
+            record BLOCK "$label" "contains what looks like a live credential — rotate it, do not commit it"
+            return
+        fi
     fi
 
     # Repository bloat / unvetted build output.
@@ -251,6 +260,14 @@ scan_range() {
             git diff -U0 "$range" -- "$path" 2>/dev/null | grep -E '^\+' |
                 grep -vE '^\+\+\+' | grep -qE "$PATTERN_RE"; then
             record BLOCK "$path" "adds a download/execute or obfuscation marker"
+        fi
+
+        # A credential in a diff is a live incident, not a style issue: it is
+        # already copied to every clone and every CI log that read the branch.
+        if ! printf '%s' "$path" | grep -Eq '\.md$' &&
+            git diff -U0 "$range" -- "$path" 2>/dev/null | grep -E '^\+' |
+                grep -vE '^\+\+\+' | grep -qE "$SECRET_RE"; then
+            record BLOCK "$path" "adds what looks like a live credential — rotate it, do not commit it"
         fi
     done < <(git diff --name-status "$range")
 }

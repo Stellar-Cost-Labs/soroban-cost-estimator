@@ -7,6 +7,12 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # Weekly audit of every ref and blob: catches material that arrived through a
+  # path the per-PR gate never saw (a direct push, a restored backup branch, a
+  # fork pushed into this repository).
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -98,6 +104,40 @@ jobs:
             echo "## Structural security scan (push to main)"
             echo
             cat "${RUNNER_TEMP}/scan.md"
+          } >>"${GITHUB_STEP_SUMMARY}"
+          exit "${status}"
+
+  history-scan:
+    name: full history scan
+    # Not run on pull requests: the per-PR `structural scan` already covers the
+    # change itself, and scanning every ref of a fork's clone would report the
+    # fork's own unrelated branches.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out with full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch every branch and tag
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          git fetch --no-tags --prune origin '+refs/tags/*:refs/tags/*'
+
+      - name: Scan every commit and blob reachable from any ref
+        run: |
+          set -uo pipefail
+          bash scripts/security-scan.sh --history | tee "${RUNNER_TEMP}/history.md"
+          status="${PIPESTATUS[0]}"
+          {
+            echo "## Full history structural scan"
+            echo
+            cat "${RUNNER_TEMP}/history.md"
           } >>"${GITHUB_STEP_SUMMARY}"
           exit "${status}"
 

@@ -45,6 +45,25 @@ REMOVED_PATHS=(
     target2/
 )
 
+# Leftovers of the incident window that were deleted from the tip but are still
+# reachable from older commits. They carry no payload, so they cannot be banned
+# from history — banning them there would fail forever — but they must never
+# exist in the current tree again. Each was an unreferenced scratch file that
+# rewrote source with ad-hoc regexes or exercised a dependency in isolation:
+# exactly the kind of file that rode along with the payload and made the real
+# change hard to see.
+BANNED_SCRATCH=(
+    test_comfy.rs
+    test_xdr.rs
+    patch_cli.rs
+    patch_parser.rs
+    patch_comfy.py
+    patch_diff.py
+    update_fee_calc.py
+    fix_tests.py
+    fix_cost_report.sh
+)
+
 # ---------------------------------------------------------------------------
 
 fail=0
@@ -103,6 +122,18 @@ indexed="$(git ls-files)"
 for prefix in "${REMOVED_PATHS[@]}"; do
     if printf '%s\n' "$indexed" | grep -qE "^${prefix//./\\.}"; then
         note_fail "FAIL  removed path '${prefix}' is staged in the index"
+    fi
+done
+
+# --- 4. scratch artifacts that must not return to the tip ------------------
+# Checked against the index and HEAD only. These files exist in older commits
+# by design of the history, so a `--all` check would never pass again.
+for scratch in "${BANNED_SCRATCH[@]}"; do
+    if printf '%s\n' "$indexed" | grep -qxF "${scratch}"; then
+        note_fail "FAIL  scratch artifact '${scratch}' is staged in the index"
+    fi
+    if git cat-file -e "HEAD:${scratch}" 2>/dev/null; then
+        note_fail "FAIL  scratch artifact '${scratch}' is committed at HEAD"
     fi
 done
 
