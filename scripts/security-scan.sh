@@ -205,7 +205,9 @@ inspect_blob() {
             record BLOCK "$label" "configures a task to run automatically on folder open"
             return
         fi
-        if grep -qE "$SECRET_RE" "$file" 2>/dev/null; then
+        # `--` is required: the pattern starts with `--`, which grep would
+        # otherwise read as an option and fail on, silently disabling the check.
+        if grep -qE -- "$SECRET_RE" "$file" 2>/dev/null; then
             record BLOCK "$label" "contains what looks like a live credential — rotate it, do not commit it"
             return
         fi
@@ -266,7 +268,7 @@ scan_range() {
         # already copied to every clone and every CI log that read the branch.
         if ! printf '%s' "$path" | grep -Eq '\.md$' &&
             git diff -U0 "$range" -- "$path" 2>/dev/null | grep -E '^\+' |
-                grep -vE '^\+\+\+' | grep -qE "$SECRET_RE"; then
+                grep -vE '^\+\+\+' | grep -qE -- "$SECRET_RE"; then
             record BLOCK "$path" "adds what looks like a live credential — rotate it, do not commit it"
         fi
     done < <(git diff --name-status "$range")
