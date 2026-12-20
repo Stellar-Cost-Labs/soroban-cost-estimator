@@ -908,21 +908,29 @@ pub enum ConfigAction {
         network: String,
     },
 
-    /// Export network snapshots to a bundle file.
+    /// Export configuration snapshot(s) to a file.
     Export {
+        /// Identifier or path of a single snapshot to export.
+        #[arg(long)]
+        snapshot: Option<String>,
+
         /// Network to export snapshots for.
         #[arg(long)]
         network: Option<String>,
 
-        /// Output file path for the snapshot bundle.
-        #[arg(long)]
+        /// Output file path for the exported snapshot or bundle.
+        #[arg(long, visible_alias = "out")]
         output: String,
     },
 
-    /// Import network snapshots from a bundle file.
+    /// Import configuration snapshot(s) from a file.
     Import {
+        /// Path to a single snapshot file to import.
+        #[arg(long)]
+        snapshot: Option<String>,
+
         /// Path to the snapshot bundle file.
-        bundle: String,
+        bundle: Option<String>,
     },
 
     /// Query or manage the estimate cache.
