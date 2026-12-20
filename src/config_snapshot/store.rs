@@ -1033,6 +1033,29 @@ pub fn import_snapshots(bundle_path: &str) -> AppResult<usize> {
     Ok(imported)
 }
 
+/// Exports a single snapshot to the given path.
+pub fn export_snapshot(identifier: &str, output_path: &str) -> AppResult<PathBuf> {
+    let source = resolve_snapshot_path(identifier)?;
+    let _snapshot = load_snapshot_checked(&source)?;
+    let dest = PathBuf::from(output_path);
+    std::fs::copy(&source, &dest).map_err(|e| {
+        AppError::General(format!(
+            "failed to perform I/O: failed to copy snapshot: {e}"
+        ))
+    })?;
+    Ok(dest)
+}
+
+/// Imports a single snapshot.
+pub fn import_snapshot(path_str: &str) -> AppResult<PathBuf> {
+    let source = PathBuf::from(path_str);
+    if !source.exists() {
+        return Err(AppError::SnapshotNotFound(path_str.to_string()));
+    }
+    let snapshot = load_snapshot_checked(&source)?;
+    save_snapshot(&snapshot, None)
+}
+
 /// Summary of one saved snapshot, read from the snapshot file itself.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SnapshotMetadata {

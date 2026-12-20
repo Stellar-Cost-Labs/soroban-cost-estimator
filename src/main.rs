@@ -697,10 +697,14 @@ async fn run(args: cli::Cli, file: error::AppResult<config::UserConfig>) -> erro
             cli::ConfigAction::History { network } => cmd_config_history(&network, quiet),
             cli::ConfigAction::LastChanged { network } => cmd_config_last_changed(&network, quiet),
             cli::ConfigAction::Validate { network } => cmd_config_validate(&network, quiet),
-            cli::ConfigAction::Export { network, output } => {
-                cmd_config_export(network.as_deref(), &output)
+            cli::ConfigAction::Export {
+                snapshot,
+                network,
+                output,
+            } => cmd_config_export(snapshot.as_deref(), network.as_deref(), &output),
+            cli::ConfigAction::Import { snapshot, bundle } => {
+                cmd_config_import(snapshot.as_deref(), bundle.as_deref())
             }
-            cli::ConfigAction::Import { bundle } => cmd_config_import(&bundle),
             cli::ConfigAction::Cache { action } => {
                 handle_cache_action(
                     action,
@@ -6251,15 +6255,33 @@ async fn cmd_cache_warm(
     Ok(())
 }
 
-fn cmd_config_export(network: Option<&str>, output: &str) -> error::AppResult<()> {
-    config_snapshot::store::export_snapshots(network, output)?;
-    println!("Exported snapshots to {}", output);
+fn cmd_config_export(
+    snapshot: Option<&str>,
+    network: Option<&str>,
+    output: &str,
+) -> error::AppResult<()> {
+    if let Some(id) = snapshot {
+        let out_path = config_snapshot::store::export_snapshot(id, output)?;
+        println!("Exported snapshot to {}", out_path.display());
+    } else {
+        config_snapshot::store::export_snapshots(network, output)?;
+        println!("Exported snapshots to {}", output);
+    }
     Ok(())
 }
 
-fn cmd_config_import(bundle: &str) -> error::AppResult<()> {
-    let count = config_snapshot::store::import_snapshots(bundle)?;
-    println!("Imported {} new snapshot(s) from {}", count, bundle);
+fn cmd_config_import(snapshot: Option<&str>, bundle: Option<&str>) -> error::AppResult<()> {
+    if let Some(path) = snapshot {
+        let saved = config_snapshot::store::import_snapshot(path)?;
+        println!("Imported snapshot to {}", saved.display());
+    } else if let Some(bundle_path) = bundle {
+        let count = config_snapshot::store::import_snapshots(bundle_path)?;
+        println!("Imported {} new snapshot(s) from {}", count, bundle_path);
+    } else {
+        return Err(error::AppError::General(
+            "provide either --snapshot <path> or <bundle>".to_string(),
+        ));
+    }
     Ok(())
 }
 
